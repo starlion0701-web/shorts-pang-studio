@@ -1,0 +1,16 @@
+.env
+.env.*
+.clasprc.json
+*.json
+!client/package.json
+!client/package-lock.json
+!client/tsconfig.json
+server/data/
+server/__pycache__/
+client/node_modules/
+client/dist/
+*.pyc
+*.mp4
+*.mp3
+*.wav
+*.zip

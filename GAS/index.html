@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>지식팡팡 쇼츠 팩토리 | GAS 연동 패널</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-slate-950 text-slate-100 min-h-screen p-6 font-sans">
+    <div class="max-w-3xl mx-auto space-y-5">
+      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h1 class="text-xl font-black text-yellow-400">⚡ 지식팡팡 쇼츠 팩토리 (GAS 브리지)</h1>
+          <p class="text-xs text-slate-400 mt-0.5">Google Sheets 및 Cloud Run Python 서버 원격 자동화 패널</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="statusBadge" class="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-300">
+            연결 확인중...
+          </span>
+          <button
+            id="btnConnect"
+            onclick="connectServer()"
+            class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-40"
+          >
+            연결하기
+          </button>
+          <button
+            id="btnDisconnect"
+            onclick="disconnectServer()"
+            disabled
+            class="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-200 disabled:opacity-40"
+          >
+            연결끊기
+          </button>
+        </div>
+      </header>
+
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
+        <h2 class="text-sm font-bold text-white">원클릭 쇼츠 제작 요청</h2>
+        <input
+          id="topicInput"
+          type="text"
+          placeholder="쇼츠 주제를 입력하세요"
+          class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+        />
+        <div class="flex flex-wrap gap-2">
+          <button
+            id="btnCreate"
+            onclick="submitTopic()"
+            disabled
+            class="rounded-xl bg-yellow-400 px-4 py-2 text-xs font-black text-slate-950 disabled:opacity-40"
+          >
+            ⚡ 자동 제작 실행
+          </button>
+          <button
+            id="btnSheetBatch"
+            onclick="runSheetBatch()"
+            disabled
+            class="rounded-xl border border-sky-500/50 bg-sky-500/15 px-4 py-2 text-xs font-bold text-sky-300 disabled:opacity-40"
+          >
+            📊 시트('주제큐') 일괄 제작
+          </button>
+        </div>
+        <div id="actionLog" class="text-xs text-slate-400"></div>
+      </section>
+
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
+        <h2 class="text-sm font-bold text-white">제작된 프로젝트 목록</h2>
+        <div id="projectList" class="text-xs text-slate-500">
+          서버에 연결하면 생성된 쇼츠 목록이 여기에 표시됩니다.
+        </div>
+      </section>
+    </div>
+
+    <script>
+      var connectionState = 'disconnected';
+
+      function setConnectionUI(state, detail) {
+        connectionState = state;
+        var badge = document.getElementById('statusBadge');
+        var btnConnect = document.getElementById('btnConnect');
+        var btnDisconnect = document.getElementById('btnDisconnect');
+        var btnCreate = document.getElementById('btnCreate');
+        var btnBatch = document.getElementById('btnSheetBatch');
+
+        if (state === 'connected') {
+          badge.textContent = '연결됨';
+          badge.className = 'rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300';
+          btnConnect.disabled = true;
+          btnDisconnect.disabled = false;
+          btnCreate.disabled = false;
+          btnBatch.disabled = false;
+        } else {
+          badge.textContent = state === 'error' ? '연결 오류' : '연결 끊김';
+          badge.className = 'rounded-full bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-300';
+          btnConnect.disabled = false;
+          btnDisconnect.disabled = true;
+          btnCreate.disabled = true;
+          btnBatch.disabled = true;
+        }
+        if (detail) {
+          document.getElementById('actionLog').textContent = detail;
+        }
+      }
+
+      function connectServer() {
+        document.getElementById('statusBadge').textContent = '연결 확인중...';
+        google.script.run
+          .withSuccessHandler(function (res) {
+            if (res && res.ok) {
+              setConnectionUI('connected', 'Python 서버 연결 완료: ' + (res.serverUrl || ''));
+              loadProjects();
+            } else {
+              setConnectionUI('error', (res && res.message) || '서버 연결 실패');
+            }
+          })
+          .withFailureHandler(function (err) {
+            setConnectionUI('error', String(err));
+          })
+          .checkServerHealth();
+      }
+
+      function disconnectServer() {
+        setConnectionUI('disconnected', '수동으로 연결을 해제했습니다.');
+        document.getElementById('projectList').innerHTML =
+          '<span class="text-slate-500">서버 연결이 해제된 상태입니다.</span>';
+      }
+
+      function loadProjects() {
+        google.script.run
+          .withSuccessHandler(function (res) {
+            var box = document.getElementById('projectList');
+            var items = (res && res.projects) || [];
+            if (items.length === 0) {
+              box.innerHTML = '<span class="text-slate-500">아직 생성된 프로젝트가 없습니다.</span>';
+              return;
+            }
+            box.innerHTML = items
+              .map(function (p) {
+                return (
+                  '<div class="rounded-xl border border-slate-800 bg-slate-950 p-3 mb-2 flex justify-between">' +
+                  '<div><div class="font-bold text-slate-100">' + p.topic + '</div>' +
+                  '<div class="text-slate-400">' + p.status + ' · ' + p.progress + '%</div></div>' +
+                  '<span class="text-yellow-300 font-bold">' + (p.total_duration_sec || 0).toFixed(1) + 's</span>' +
+                  '</div>'
+                );
+              })
+              .join('');
+          })
+          .fetchProjectsFromServer();
+      }
+
+      function submitTopic() {
+        var topic = document.getElementById('topicInput').value.trim();
+        if (!topic) return;
+        document.getElementById('actionLog').textContent = '쇼츠 생성 요청 중...';
+        google.script.run
+          .withSuccessHandler(function (res) {
+            document.getElementById('actionLog').textContent = res.ok
+              ? '쇼츠 자동 제작이 시작되었습니다!'
+              : res.message || '요청 실패';
+            document.getElementById('topicInput').value = '';
+            loadProjects();
+          })
+          .createShortsOnServer({
+            topic: topic,
+            category: '일상꿀팁',
+            style: 'knowledge',
+            scene_count: 6,
+            auto_render: true,
+            use_ai_images: true
+          });
+      }
+
+      function runSheetBatch() {
+        document.getElementById('actionLog').textContent = '시트 일괄 제작 요청 중...';
+        google.script.run
+          .withSuccessHandler(function (res) {
+            document.getElementById('actionLog').textContent = (res && res.message) || '완료';
+            loadProjects();
+          })
+          .runSheetBatchQueue();
+      }
+
+      window.onload = function () {
+        connectServer();
+      };
+    </script>
+  </body>
+</html>
